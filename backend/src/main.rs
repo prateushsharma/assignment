@@ -20,7 +20,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let redis = redis::connect(&config.redis_url).await?;
 
-    let state = AppState::new(db.clone(), redis);
+    let auth = backend::state::AuthConfig::load().await?;
+    let state = AppState::new(db.clone(), redis, auth);
 
     let listener = TcpListener::bind(config.addr).await?;
 

@@ -1,7 +1,14 @@
+pub mod auth;
+pub mod dev;
+pub mod error;
 pub mod infrastructure;
 pub mod state;
+pub mod users;
 
-use axum::{Json, Router, routing::get};
+use axum::{
+    Json, Router,
+    routing::{get, post},
+};
 use serde::Serialize;
 use tower_http::trace::TraceLayer;
 
@@ -22,11 +29,21 @@ pub fn health_router() -> Router {
 }
 
 pub fn router(state: AppState) -> Router {
-    let application_routes = Router::new()
+    let mut routes = Router::new()
         .route("/ready", get(readiness))
-        .with_state(state);
+        .route("/auth/login", post(auth::handler::login))
+        .route("/auth/verify-2fa", post(auth::handler::verify_2fa))
+        .route("/auth/me", get(auth::handler::me));
+
+    if state.auth.development {
+        routes = routes
+            .route("/seed/users", post(dev::seed_users))
+            .route("/dev/email-logs/latest", get(dev::latest_email));
+
+        tracing::warn!("Development endpoints enabled");
+    }
 
     health_router()
-        .merge(application_routes)
+        .merge(routes.with_state(state))
         .layer(TraceLayer::new_for_http())
 }
