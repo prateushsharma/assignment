@@ -8,7 +8,7 @@ use tower::ServiceExt;
 async fn health_returns_json() {
     let request = Request::get("/health").body(Body::empty()).unwrap();
 
-    let response = backend::router().oneshot(request).await.unwrap();
+    let response = backend::health_router().oneshot(request).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
 
