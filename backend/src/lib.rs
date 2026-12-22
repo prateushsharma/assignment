@@ -3,6 +3,7 @@ pub mod dev;
 pub mod error;
 pub mod infrastructure;
 pub mod state;
+pub mod tasks;
 pub mod users;
 
 use axum::{
@@ -33,7 +34,14 @@ pub fn router(state: AppState) -> Router {
         .route("/ready", get(readiness))
         .route("/auth/login", post(auth::handler::login))
         .route("/auth/verify-2fa", post(auth::handler::verify_2fa))
-        .route("/auth/me", get(auth::handler::me));
+        .route("/auth/me", get(auth::handler::me))
+        .route(
+            "/tasks",
+            get(tasks::handler::list_tasks).post(tasks::handler::create_task),
+        )
+        .route("/tasks/assign", post(tasks::handler::assign_tasks))
+        .route("/tasks/view-my-tasks", get(tasks::handler::view_my_tasks))
+        .route("/users/staff", get(tasks::handler::list_staff));
 
     if state.auth.development {
         routes = routes

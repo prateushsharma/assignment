@@ -1,0 +1,2 @@
+ALTER TABLE users
+ADD COLUMN task_cache_version BIGINT NOT NULL DEFAULT 0;
