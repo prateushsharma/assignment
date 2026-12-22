@@ -1,5 +1,4 @@
 use axum::{Json, extract::State};
-use redis::AsyncCommands;
 use serde_json::{Value, json};
 
 use crate::{
@@ -19,7 +18,7 @@ pub async fn seed_users(State(state): State<AppState>) -> AppResult<Json<Value>>
         ),
         (
             "James Bond",
-            "james@example.com",
+            "jamesbond@example.com",
             Role::Staff,
             state.auth.staff_password.clone(),
         ),
@@ -40,7 +39,7 @@ pub async fn seed_users(State(state): State<AppState>) -> AppResult<Json<Value>>
         let result = sqlx::query(
             r#"
             INSERT INTO users (
-                name, email, role, password_hash
+                full_name, email, role, hashed_password
             )
             VALUES ($1, $2, $3, $4)
             ON CONFLICT (lower(email)) DO NOTHING
@@ -69,7 +68,7 @@ pub async fn seed_users(State(state): State<AppState>) -> AppResult<Json<Value>>
             },
             {
                 "name": "James Bond",
-                "email": "james@example.com",
+                "email": "jamesbond@example.com",
                 "role": "STAFF"
             }
         ]
@@ -77,13 +76,12 @@ pub async fn seed_users(State(state): State<AppState>) -> AppResult<Json<Value>>
 }
 
 pub async fn latest_email(State(state): State<AppState>) -> AppResult<Json<Value>> {
-    let mut connection = state.redis.clone();
-
-    let message: Option<String> = connection.get("dev:email:latest").await?;
-
-    let message = message.ok_or(AppError::NotFound("No recent verification email"))?;
-
-    let value = serde_json::from_str(&message).map_err(|_| AppError::Internal)?;
-
-    Ok(Json(value))
+    let mut log = state.mailbox.lock().await;
+    if let Some((expiry, message)) = log.as_ref()
+        && *expiry > std::time::Instant::now()
+    {
+        return Ok(Json(message.clone()));
+    }
+    *log = None;
+    Err(AppError::NotFound("No recent verification email"))
 }

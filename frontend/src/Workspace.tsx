@@ -35,6 +35,8 @@ export function Workspace({
   const [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
     [info, setInfo] = useState("");
+  const [priority, setPriority] = useState("medium");
+  const [status, setStatus] = useState("todo");
   const [title, setTitle] = useState(""),
     [description, setDescription] = useState("");
   async function load() {
@@ -173,7 +175,9 @@ export function Workspace({
               <div className="summary">
                 <Database />
                 {cache
-                  ? cache.source + " · cache.hit = " + cache.hit
+                  ? (cache.hit ? "redis" : "database") +
+                    " · cache.hit = " +
+                    cache.hit
                   : "Assigned to you"}
               </div>
             )}
@@ -218,13 +222,18 @@ export function Workspace({
                   <div>
                     <strong>{t.title}</strong>
                     {t.description && <p>{t.description}</p>}
-                    <time>
-                      {new Date(t.created_at).toLocaleDateString(undefined, {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </time>
+                    <p>
+                      {t.priority} priority · {t.status.replace("_", " ")}
+                    </p>
+                    {t.created_at && (
+                      <time>
+                        {new Date(t.created_at).toLocaleDateString(undefined, {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </time>
+                    )}
                   </div>
                   <span className={t.assigned_to ? "badge" : "badge muted"}>
                     {t.assigned_to ? (
@@ -248,8 +257,16 @@ export function Workspace({
             onSubmit={(e) => {
               e.preventDefault();
               void run(async () => {
-                await api.create(token, title.trim(), description.trim());
+                await api.create(
+                  token,
+                  title.trim(),
+                  description.trim(),
+                  priority,
+                  status,
+                );
                 setTitle("");
+                setPriority("medium");
+                setStatus("todo");
                 setDescription("");
                 setInfo("Task created.");
                 await load();
@@ -285,6 +302,32 @@ export function Workspace({
                     onChange={(e) => setDescription(e.target.value)}
                   />
                 </label>
+              )}
+              {admin && (
+                <>
+                  <label>
+                    Priority
+                    <select
+                      value={priority}
+                      onChange={(e) => setPriority(e.target.value)}
+                    >
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                  </label>
+                  <label>
+                    Status
+                    <select
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value)}
+                    >
+                      <option value="todo">To do</option>
+                      <option value="in_progress">In progress</option>
+                      <option value="done">Done</option>
+                    </select>
+                  </label>
+                </>
               )}
               <button disabled={!title.trim()}>
                 <Plus />

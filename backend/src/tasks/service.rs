@@ -9,7 +9,10 @@ use crate::{
 
 use super::{
     cache,
-    model::{AssignTasksRequest, CacheMetadata, CreateTaskRequest, MyTasksResponse, Task},
+    model::{
+        AssignTasksRequest, AssignedTask, CacheMetadata, CreateTaskRequest, MyTasksResponse,
+        Summary, Task, UpdateTask, Viewer,
+    },
     repository,
 };
 
@@ -60,7 +63,16 @@ pub async fn create(state: &AppState, admin_id: Uuid, input: CreateTaskRequest) 
         ));
     }
 
-    let task = repository::create(&state.db, title, description, admin_id).await?;
+    validate_fields(input.status.as_deref(), input.priority.as_deref())?;
+    let task = repository::create(
+        &state.db,
+        title,
+        description,
+        admin_id,
+        input.status.as_deref().unwrap_or("todo"),
+        input.priority.as_deref().unwrap_or("medium"),
+    )
+    .await?;
 
     tracing::info!(
         task_id = %task.id,
@@ -90,39 +102,68 @@ pub async fn assign(
     Ok(tasks)
 }
 
-pub async fn my_tasks(state: &AppState, user_id: Uuid) -> AppResult<MyTasksResponse> {
-    let version = repository::cache_version(&state.db, user_id).await?;
-
-    let cache_key = cache::key(user_id, version);
-
-    let mut redis = state.redis.clone();
-
-    if let Some(tasks) = cache::get(&mut redis, &cache_key).await {
-        tracing::debug!(%user_id, "Task cache hit");
-
-        return Ok(MyTasksResponse {
-            total: tasks.len(),
-            tasks,
-            cache: CacheMetadata {
-                hit: true,
-                source: "redis",
-            },
-        });
+fn validate_fields(status: Option<&str>, priority: Option<&str>) -> AppResult<()> {
+    if !matches!(status, None | Some("todo" | "in_progress" | "done")) {
+        return Err(AppError::BadRequest("Invalid status"));
     }
+    if !matches!(priority, None | Some("low" | "medium" | "high")) {
+        return Err(AppError::BadRequest("Invalid priority"));
+    }
+    Ok(())
+}
 
-    tracing::debug!(%user_id, "Task cache miss");
+pub async fn update(state: &AppState, id: Uuid, mut input: UpdateTask) -> AppResult<Task> {
+    validate_fields(input.status.as_deref(), input.priority.as_deref())?;
+    if input.title.is_none()
+        && input.description.is_none()
+        && input.status.is_none()
+        && input.priority.is_none()
+    {
+        return Err(AppError::BadRequest("No fields to update"));
+    }
+    if let Some(title) = input.title {
+        input.title = Some(validate_title(&title)?.to_owned());
+    }
+    if input
+        .description
+        .as_ref()
+        .is_some_and(|d| d.chars().count() > 5000)
+    {
+        return Err(AppError::BadRequest("Description too long"));
+    }
+    repository::update(&state.db, id, input).await
+}
 
-    let tasks = repository::list_assigned(&state.db, user_id).await?;
-
-    cache::set(&mut redis, &cache_key, &tasks).await;
-
+pub async fn my_tasks(state: &AppState, user_id: Uuid) -> AppResult<MyTasksResponse> {
+    let (version, email, role) = repository::viewer(&state.db, user_id).await?;
+    let key = cache::key(user_id, version);
+    let mut redis = state.redis.clone();
+    let (tasks, hit) = match cache::get(&mut redis, &key).await {
+        Some(tasks) => (tasks, true),
+        None => {
+            let tasks = repository::list_assigned(&state.db, user_id).await?;
+            cache::set(&mut redis, &key, &tasks).await;
+            (tasks, false)
+        }
+    };
+    let summary = Summary {
+        total_assigned_tasks: tasks.len(),
+    };
+    let tasks = tasks
+        .into_iter()
+        .map(|t| AssignedTask {
+            id: t.id,
+            title: t.title,
+            status: t.status,
+            priority: t.priority,
+            assigned_to: email.clone(),
+        })
+        .collect();
     Ok(MyTasksResponse {
-        total: tasks.len(),
+        user: Viewer { email, role },
         tasks,
-        cache: CacheMetadata {
-            hit: false,
-            source: "database",
-        },
+        summary,
+        cache: CacheMetadata { hit },
     })
 }
 

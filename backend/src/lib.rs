@@ -58,6 +58,10 @@ pub fn router(state: AppState) -> Router {
             "/tasks",
             get(tasks::handler::list_tasks).post(tasks::handler::create_task),
         )
+        .route(
+            "/tasks/{id}",
+            axum::routing::patch(tasks::handler::update_task),
+        )
         .route("/tasks/assign", post(tasks::handler::assign_tasks))
         .route("/tasks/view-my-tasks", get(tasks::handler::view_my_tasks))
         .route("/users/staff", get(tasks::handler::list_staff));
@@ -93,7 +97,7 @@ pub fn router(state: AppState) -> Router {
 
         let cors = CorsLayer::new()
             .allow_origin(origins)
-            .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+            .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::OPTIONS])
             .allow_headers([AUTHORIZATION, CONTENT_TYPE]);
 
         app = app.layer(cors);

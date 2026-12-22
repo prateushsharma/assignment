@@ -1,3 +1,4 @@
+type Mailbox = tokio::sync::Mutex<Option<(std::time::Instant, serde_json::Value)>>;
 use std::{env, error::Error, sync::Arc};
 
 use redis::aio::ConnectionManager;
@@ -54,6 +55,7 @@ pub struct AppState {
     pub db: PgPool,
     pub redis: ConnectionManager,
     pub auth: Arc<AuthConfig>,
+    pub mailbox: Arc<Mailbox>,
 }
 
 impl AppState {
@@ -62,6 +64,7 @@ impl AppState {
             db,
             redis,
             auth: Arc::new(auth),
+            mailbox: Arc::default(),
         }
     }
 }

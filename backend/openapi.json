@@ -699,6 +699,92 @@
           }
         }
       }
+    },
+    "/tasks/{id}": {
+      "patch": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Update task fields and invalidate the assignee cache (Admin)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "todo",
+                      "in_progress",
+                      "done"
+                    ]
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "high",
+                      "medium",
+                      "low"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    }
+                  },
+                  "required": [
+                    "task"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin only"
+          },
+          "404": {
+            "description": "Task not found"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -789,6 +875,22 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "in_progress",
+              "done"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
           }
         },
         "required": [
@@ -798,7 +900,9 @@
           "created_by",
           "assigned_to",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "status",
+          "priority"
         ]
       },
       "LoginRequest": {
@@ -895,6 +999,24 @@
             "maxLength": 5000,
             "nullable": true,
             "example": "Prepare and review the weekly report."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "in_progress",
+              "done"
+            ],
+            "default": "todo"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "default": "medium"
           }
         },
         "required": [
@@ -945,38 +1067,97 @@
       "MyTasks": {
         "type": "object",
         "properties": {
-          "total": {
-            "type": "integer"
+          "user": {
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string",
+                "format": "email",
+                "example": "jamesbond@example.com"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "staff"
+                ]
+              }
+            },
+            "required": [
+              "email",
+              "role"
+            ]
           },
           "tasks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Task"
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "todo",
+                    "in_progress",
+                    "done"
+                  ]
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ]
+                },
+                "assigned_to": {
+                  "type": "string",
+                  "format": "email",
+                  "example": "jamesbond@example.com"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "status",
+                "priority",
+                "assigned_to"
+              ]
             }
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "total_assigned_tasks": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total_assigned_tasks"
+            ]
           },
           "cache": {
             "type": "object",
             "properties": {
               "hit": {
                 "type": "boolean"
-              },
-              "source": {
-                "type": "string",
-                "enum": [
-                  "redis",
-                  "database"
-                ]
               }
             },
             "required": [
-              "hit",
-              "source"
+              "hit"
             ]
           }
         },
         "required": [
-          "total",
+          "user",
           "tasks",
+          "summary",
           "cache"
         ]
       },

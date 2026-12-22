@@ -12,7 +12,7 @@ BASE = os.environ["TEST_API_URL"]
 
 
 class WorkflowTests(unittest.TestCase):
-    def request(self, path, data=None, token=None, expected=200):
+    def request(self, path, data=None, token=None, expected=200, method=None):
         headers = {"Content-Type": "application/json"}
 
         if token:
@@ -22,7 +22,7 @@ class WorkflowTests(unittest.TestCase):
 
         request = urllib.request.Request(
             BASE + path,
-            data=body,
+            data=body, method=method,
             headers=headers,
         )
 
@@ -164,6 +164,7 @@ class WorkflowTests(unittest.TestCase):
                 "/tasks",
                 {
                     "title": f"Task {index}",
+                    "priority": ["high","medium","low","medium","low"][index-1],
                     "description": f"Description {index}",
                 },
                 admin,
@@ -216,7 +217,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(assigned["assigned_count"], 3)
 
         james, staff_user = self.login(
-            "james@example.com",
+            "jamesbond@example.com",
             "James@12345",
         )
 
@@ -258,7 +259,7 @@ class WorkflowTests(unittest.TestCase):
             token=james,
         )
 
-        self.assertEqual(first["total"], 3)
+        self.assertEqual(first["summary"]["total_assigned_tasks"], 3)
         self.assertFalse(first["cache"]["hit"])
 
         self.assertEqual(
@@ -272,7 +273,25 @@ class WorkflowTests(unittest.TestCase):
         )
 
         self.assertTrue(second["cache"]["hit"])
-        self.assertEqual(second["cache"]["source"], "redis")
+        self.assertEqual(first, {
+            "user": {"email": "jamesbond@example.com", "role": "staff"},
+            "summary": {"total_assigned_tasks": 3},
+            "cache": {"hit": False},
+            "tasks": [
+                {"id": task_ids[i], "title": f"Task {i+1}", "status": "todo",
+                 "priority": priority, "assigned_to": "jamesbond@example.com"}
+                for i, priority in enumerate(["high", "medium", "low"])
+            ],
+        })
+        self.assertEqual(second, {**first, "cache": {"hit": True}})
+        path = "/tasks/" + task_ids[0]
+        self.request(path, {"status": "done"}, james, 403, method="PATCH")
+        self.request(path, {"priority": "urgent"}, admin, 400, method="PATCH")
+        self.request(path, {"status": "done"}, admin, method="PATCH")
+        updated = self.request("/tasks/view-my-tasks", token=james)
+        self.assertFalse(updated["cache"]["hit"])
+        self.assertEqual(updated["tasks"][0]["status"], "done")
+        self.assertTrue(self.request("/tasks/view-my-tasks", token=james)["cache"]["hit"])
         self.assertEqual(second["tasks"], first["tasks"])
 
         admin_tasks = self.request(
@@ -280,7 +299,7 @@ class WorkflowTests(unittest.TestCase):
             token=admin,
         )
 
-        self.assertEqual(admin_tasks["total"], 0)
+        self.assertEqual(admin_tasks["summary"]["total_assigned_tasks"], 0)
 
         self.request(
             "/tasks/assign",
@@ -296,7 +315,7 @@ class WorkflowTests(unittest.TestCase):
             token=james,
         )
 
-        self.assertEqual(refreshed["total"], 4)
+        self.assertEqual(refreshed["summary"]["total_assigned_tasks"], 4)
         self.assertFalse(refreshed["cache"]["hit"])
 
         cached = self.request(
@@ -305,7 +324,7 @@ class WorkflowTests(unittest.TestCase):
         )
 
         self.assertTrue(cached["cache"]["hit"])
-        self.assertEqual(cached["total"], 4)
+        self.assertEqual(cached["summary"]["total_assigned_tasks"], 4)
 
         all_tasks = self.request("/tasks", token=admin)
 

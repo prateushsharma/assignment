@@ -6,7 +6,7 @@ use super::model::User;
 pub async fn find_by_email(db: &PgPool, email: &str) -> Result<Option<User>, sqlx::Error> {
     sqlx::query_as::<_, User>(
         r#"
-        SELECT id, name, email, password_hash, role
+        SELECT id, full_name AS name, email, hashed_password AS password_hash, role
         FROM users
         WHERE lower(email) = lower($1)
         "#,
@@ -19,7 +19,7 @@ pub async fn find_by_email(db: &PgPool, email: &str) -> Result<Option<User>, sql
 pub async fn find_by_id(db: &PgPool, id: Uuid) -> Result<Option<User>, sqlx::Error> {
     sqlx::query_as::<_, User>(
         r#"
-        SELECT id, name, email, password_hash, role
+        SELECT id, full_name AS name, email, hashed_password AS password_hash, role
         FROM users
         WHERE id = $1
         "#,

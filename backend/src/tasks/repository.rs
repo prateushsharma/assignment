@@ -10,21 +10,23 @@ pub async fn create(
     title: &str,
     description: Option<&str>,
     created_by: Uuid,
+    status: &str,
+    priority: &str,
 ) -> AppResult<Task> {
     let task = sqlx::query_as::<_, Task>(
         r#"
         INSERT INTO tasks (
             title,
             description,
-            created_by
+            created_by_id,status,priority
         )
-        VALUES ($1, $2, $3)
+        VALUES ($1, $2, $3,$4,$5)
         RETURNING
             id,
             title,
             description,
-            created_by,
-            assigned_to,
+            status,priority,created_by_id AS created_by,
+            assigned_to_id AS assigned_to,
             created_at,
             updated_at
         "#,
@@ -32,6 +34,8 @@ pub async fn create(
     .bind(title)
     .bind(description)
     .bind(created_by)
+    .bind(status)
+    .bind(priority)
     .fetch_one(db)
     .await?;
 
@@ -45,8 +49,8 @@ pub async fn list_all(db: &PgPool) -> AppResult<Vec<Task>> {
             id,
             title,
             description,
-            created_by,
-            assigned_to,
+            status,priority,created_by_id AS created_by,
+            assigned_to_id AS assigned_to,
             created_at,
             updated_at
         FROM tasks
@@ -66,13 +70,13 @@ pub async fn list_assigned(db: &PgPool, user_id: Uuid) -> AppResult<Vec<Task>> {
             id,
             title,
             description,
-            created_by,
-            assigned_to,
+            status,priority,created_by_id AS created_by,
+            assigned_to_id AS assigned_to,
             created_at,
             updated_at
         FROM tasks
-        WHERE assigned_to = $1
-        ORDER BY created_at DESC, id DESC
+        WHERE assigned_to_id = $1
+        ORDER BY CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, created_at DESC, id DESC
         "#,
     )
     .bind(user_id)
@@ -85,7 +89,7 @@ pub async fn list_assigned(db: &PgPool, user_id: Uuid) -> AppResult<Vec<Task>> {
 pub async fn list_staff(db: &PgPool) -> AppResult<Vec<StaffMember>> {
     let staff = sqlx::query_as::<_, StaffMember>(
         r#"
-        SELECT id, name, email
+        SELECT id, full_name AS name, email
         FROM users
         WHERE role = 'STAFF'
         ORDER BY name, id
@@ -97,10 +101,10 @@ pub async fn list_staff(db: &PgPool) -> AppResult<Vec<StaffMember>> {
     Ok(staff)
 }
 
-pub async fn cache_version(db: &PgPool, user_id: Uuid) -> AppResult<i64> {
-    sqlx::query_scalar::<_, i64>(
+pub async fn viewer(db: &PgPool, user_id: Uuid) -> AppResult<(i64, String, String)> {
+    sqlx::query_as(
         r#"
-        SELECT task_cache_version
+        SELECT task_cache_version,email,lower(role)
         FROM users
         WHERE id = $1
         "#,
@@ -132,7 +136,7 @@ pub async fn assign(db: &PgPool, task_ids: &[Uuid], assigned_to: Uuid) -> AppRes
 
     let previous_assignees = sqlx::query_scalar::<_, Option<Uuid>>(
         r#"
-            SELECT assigned_to
+            SELECT assigned_to_id
             FROM tasks
             WHERE id = ANY($1)
             ORDER BY id
@@ -156,15 +160,15 @@ pub async fn assign(db: &PgPool, task_ids: &[Uuid], assigned_to: Uuid) -> AppRes
     let updated = sqlx::query_as::<_, Task>(
         r#"
         UPDATE tasks
-        SET assigned_to = $1,
+        SET assigned_to_id = $1,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ANY($2)
         RETURNING
             id,
             title,
             description,
-            created_by,
-            assigned_to,
+            status,priority,created_by_id AS created_by,
+            assigned_to_id AS assigned_to,
             created_at,
             updated_at
         "#,
@@ -190,4 +194,30 @@ pub async fn assign(db: &PgPool, task_ids: &[Uuid], assigned_to: Uuid) -> AppRes
     transaction.commit().await?;
 
     Ok(updated)
+}
+
+pub async fn update(db: &PgPool, id: Uuid, patch: super::model::UpdateTask) -> AppResult<Task> {
+    let mut tx = db.begin().await?;
+    let task = sqlx::query_as::<_, Task>(
+        "UPDATE tasks SET status=coalesce($2,status),priority=coalesce($3,priority),
+ title=coalesce($4,title),description=coalesce($5,description),updated_at=now()
+ WHERE id=$1 RETURNING id,title,description,status,priority,created_by_id AS created_by,
+ assigned_to_id AS assigned_to,created_at,updated_at",
+    )
+    .bind(id)
+    .bind(patch.status)
+    .bind(patch.priority)
+    .bind(patch.title)
+    .bind(patch.description)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound("Task not found"))?;
+    if let Some(uid) = task.assigned_to {
+        sqlx::query("UPDATE users SET task_cache_version=task_cache_version+1 WHERE id=$1")
+            .bind(uid)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(task)
 }

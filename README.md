@@ -1,5 +1,4 @@
-# assignment
-# assignment
+# Task management
 
 ## Backend
 
@@ -22,3 +21,9 @@ cargo run --locked
 ```bash
 bash scripts/test-backend.sh
 ```
+
+## Frontend
+
+Keep the API running. In another terminal run `cd frontend && npm ci && npm run dev`.
+Open http://localhost:5173. The [backend guide](backend/README.md) lists the
+development credentials and steps for validating the five-task workflow.

@@ -6,11 +6,13 @@ export type Session = {
 export type Task = {
   id: string;
   title: string;
-  description: string | null;
+  description?: string | null;
+  priority: string;
+  status: string;
   assigned_to: string | null;
-  created_at: string;
+  created_at?: string;
 };
-export type CacheInfo = { hit: boolean; source: string };
+export type CacheInfo = { hit: boolean };
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -70,8 +72,19 @@ export const api = {
   staff: (token: string) => request<{ staff: Staff[] }>("/users/staff", token),
   mine: (token: string) =>
     request<{ tasks: Task[]; cache: CacheInfo }>("/tasks/view-my-tasks", token),
-  create: (token: string, title: string, description: string) =>
-    request<{ task: Task }>("/tasks", token, { title, description }),
+  create: (
+    token: string,
+    title: string,
+    description: string,
+    priority: string,
+    status: string,
+  ) =>
+    request<{ task: Task }>("/tasks", token, {
+      title,
+      description,
+      priority,
+      status,
+    }),
   assign: (token: string, task_ids: string[], assigned_to: string) =>
     request<{ assigned_count: number }>("/tasks/assign", token, {
       task_ids,

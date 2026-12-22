@@ -1,6 +1,6 @@
 use hmac::{Hmac, Mac};
 use rand::Rng;
-use redis::{AsyncCommands, Script, aio::ConnectionManager};
+use redis::{Script, aio::ConnectionManager};
 use sha2::Sha256;
 use uuid::Uuid;
 
@@ -135,27 +135,6 @@ pub async fn verify(
         "LOCKED" => Err(AppError::TooManyRequests),
         _ => Uuid::parse_str(&result).map_err(|_| AppError::Internal),
     }
-}
-
-pub async fn store_dev_email(
-    connection: &mut ConnectionManager,
-    email: &str,
-    challenge_id: Uuid,
-    code: &str,
-) -> AppResult<()> {
-    let message = serde_json::json!({
-        "recipient": email,
-        "subject": "Login verification code",
-        "code": code,
-        "login_challenge_id": challenge_id,
-        "sent_at": chrono::Utc::now()
-    });
-
-    let _: () = connection
-        .set_ex("dev:email:latest", message.to_string(), OTP_TTL)
-        .await?;
-
-    Ok(())
 }
 
 #[cfg(test)]

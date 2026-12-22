@@ -41,7 +41,7 @@ Initialize both accounts using POST /seed/users.
 | Name | Email | Password | Role |
 |---|---|---|---|
 | Admin | admin@example.com | Admin@12345 | ADMIN |
-| James Bond | james@example.com | James@12345 | STAFF |
+| James Bond | jamesbond@example.com | James@12345 | STAFF |
 
 These credentials are intended exclusively for local development.
 
@@ -71,6 +71,7 @@ Access tokens expire after one hour.
 | POST | /tasks | Admin |
 | GET | /tasks | Admin |
 | POST | /tasks/assign | Admin |
+| PATCH | /tasks/{id} | Admin |
 | GET | /tasks/view-my-tasks | Authenticated |
 
 ## Caching
@@ -109,3 +110,21 @@ Production deployment requires a real email delivery provider.
 ```bash
 docker compose down
 ```
+
+## Validation run
+
+Use a fresh database for exact counts. Seed the accounts and sign in as Admin.
+Create five tasks. Leave status at `todo` and choose high, medium and low for
+the three tasks you plan to assign. Select those tasks and assign to James Bond.
+Sign out, then sign in as jamesbond@example.com. The initial list request
+populates the cache. Try creating a task to confirm HTTP 403, then use Refresh
+within 60 seconds. Check `summary.total_assigned_tasks` and `cache.hit` in the
+network response. Reloading the whole page clears the in-memory login.
+
+The personal list reports lowercase roles and assignee email. Login retains
+uppercase roles and admin operations use UUIDs. PATCH /tasks/{id} accepts
+title, description, status (todo, in_progress, done), or priority (high,
+medium, low). Successful edits invalidate the assigned user's cache.
+
+The local mailbox holds only the latest message in process memory for up to
+five minutes. Redis stores a keyed digest for each expiring challenge.

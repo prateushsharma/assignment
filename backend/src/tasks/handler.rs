@@ -74,3 +74,13 @@ pub async fn view_my_tasks(
 
     Ok(Json(response))
 }
+
+pub async fn update_task(
+    State(state): State<AppState>,
+    AdminUser(_): AdminUser,
+    axum::extract::Path(id): axum::extract::Path<uuid::Uuid>,
+    Json(patch): Json<super::model::UpdateTask>,
+) -> AppResult<Json<Value>> {
+    let task = service::update(&state, id, patch).await?;
+    Ok(Json(json!({"task":task})))
+}

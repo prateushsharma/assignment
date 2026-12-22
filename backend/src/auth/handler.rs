@@ -62,7 +62,23 @@ pub async fn login(
 
     let challenge_id = otp::create(&mut redis, user.id, &state.auth.otp_secret, &code).await?;
 
-    otp::store_dev_email(&mut redis, &user.email, challenge_id, &code).await?;
+    // Only the keyed digest goes to Redis. The development mailbox is process-local.
+    let expiry = std::time::Instant::now() + std::time::Duration::from_secs(otp::OTP_TTL);
+    *state.mailbox.lock().await = Some((
+        expiry,
+        json!({
+            "recipient": user.email, "subject":"Login verification code",
+            "code":code, "login_challenge_id":challenge_id, "sent_at":chrono::Utc::now()
+        }),
+    ));
+    let mailbox = state.mailbox.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep_until(expiry.into()).await;
+        let mut log = mailbox.lock().await;
+        if log.as_ref().is_some_and(|(until, _)| *until <= expiry) {
+            *log = None;
+        }
+    });
 
     tracing::info!(
         user_id = %user.id,
